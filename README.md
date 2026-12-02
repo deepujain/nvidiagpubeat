@@ -113,14 +113,12 @@ in nvidiagpubeat.yml and use:
 env: "production"
 ```
 
-**Important:** Run the **nvidiagpubeat binary** with the config file via `-c`. Do not run the YAML file itself.
+From the build directory, run the binary with `-c nvidiagpubeat.yml` to load the configuration.
 
 ```bash
 export PATH=$PATH:.
 ./nvidiagpubeat -c nvidiagpubeat.yml -e -d "*" -E seccomp.enabled=false
 ```
-
-**Wrong (causes "command not found" for YAML keys):** `./nvidiagpubeat.yml -e -d "*"` — the shell would try to execute the config file.
 
 `seccomp.enabled` setting : nvidiagpubeat uses libbeat framework. For security purposes the libbeat framework by default
 drops the ability to fork/exec. As nvidiagpubeat executes `nvidia-smi`, security setting must be disabled by
@@ -141,15 +139,16 @@ localnvidiasmi executable built for macOS and is a mock GPU event generator that
 
 ### Troubleshooting
 
-**Error: `./nvidiagpubeat.yml: line 60: output.elasticsearch:: command not found` (and similar for other keys)**
+If you see `output.elasticsearch:: command not found` or `hosts:: command not found`,
+your shell is reading `nvidiagpubeat.yml` as a script. Running `./nvidiagpubeat.yml`
+directly in a fresh checkout gives `Permission denied` because the file has no execute bit.
 
-You are running the **config file** as the command. The shell is interpreting the YAML as shell syntax. Use the **binary** and pass the config with `-c`:
+If `make` failed, finish the [build steps](#initialize-project) first. Once the binary
+exists, run it from the build directory and pass the YAML file with `-c`.
 
 ```bash
 ./nvidiagpubeat -c nvidiagpubeat.yml -e -d "*" -E seccomp.enabled=false
 ```
-
-Not: `./nvidiagpubeat.yml -e -d "*" ...`
 
 ### Sample event
 The file nvidiagpubeat.yml defines the beat `nvidiagpubeat` with multiple options for `query`. For example `query: "--query-gpu=` will provide information about GPU and `query: "--query-compute-apps=` will list currently active compute processes.
