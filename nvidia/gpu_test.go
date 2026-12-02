@@ -108,27 +108,36 @@ func (m stringReaderMock) start(cmd *exec.Cmd) *bufio.Reader {
 	return bufio.NewReader(strings.NewReader(m.content))
 }
 
-// Test_DriverVersion_WithPatchVersion verifies driver_version with patch (e.g. 460.91.03) is stored as string (Fix #36).
-func Test_DriverVersion_WithPatchVersion(t *testing.T) {
-	util := newUtilization()
-	query := "--query-gpu=name,driver_version,count"
-	// Header line (skipped: contains gpu_uuid); then one data line with driver_version 460.91.03
-	csvContent := "name, driver_version, count, gpu_uuid\nTesla P100, 460.91.03, 1\n"
-	mock := stringReaderMock{content: csvContent}
-	cmd := util.command("prod", query)
-	events, err := util.run(cmd, 1, query, mock)
-	if err != nil {
-		t.Fatalf("run failed: %v", err)
-	}
-	if len(events) != 1 || events[0] == nil {
-		t.Fatal("expected one event")
-	}
-	ev := events[0]
-	drv, ok := ev["driver_version"]
-	if !ok {
-		t.Fatal("event missing driver_version")
-	}
-	if s, ok := drv.(string); !ok || s != "460.91.03" {
-		t.Errorf("driver_version should be string \"460.91.03\", got %T %v", drv, drv)
+func TestDriverVersion(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		query   string
+		csv     string
+		version string
+	}{
+		{"two-part release", "--query-gpu=utilization.gpu,driver_version,count",
+			"utilization.gpu [%], driver_version, count\n10 %, 575.64, 1\n", "575.64"},
+		{"patch release", "--query-gpu=utilization.gpu,driver_version,count",
+			"utilization.gpu [%], driver_version, count\n10 %, 460.91.03, 1\n", "460.91.03"},
+		{"short query", "--query-gpu=name,driver_version,count",
+			"name, driver_version, count\nTesla P100, 460.91.03, 1\n", "460.91.03"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			util := newUtilization()
+			cmd := util.command("prod", tc.query)
+			events, err := util.run(cmd, 1, tc.query, stringReaderMock{content: tc.csv})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(events) != 1 {
+				t.Fatalf("got %d events, want 1", len(events))
+			}
+			if got := events[0]["driver_version"]; got != tc.version {
+				t.Errorf("driver_version = %v (%T), want %q", got, got, tc.version)
+			}
+			if got := events[0]["count"]; got != float64(1) {
+				t.Errorf("count = %v (%T), want float64(1)", got, got)
+			}
+		})
 	}
 }

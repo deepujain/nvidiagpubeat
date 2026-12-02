@@ -30,7 +30,7 @@ import (
 )
 
 // stringOnlyFields are CSV columns that must always be stored as strings (never parsed as float).
-// e.g. driver_version can be "460.91.03" (patch version), which ParseFloat would reject.
+// A driver release such as 575.64 is a version label even when ParseFloat accepts it.
 var stringOnlyFields = map[string]bool{
 	"driver_version": true,
 	"name":           true,
@@ -81,18 +81,19 @@ func (g Utilization) run(cmd *exec.Cmd, gpuCount int, query string, action Actio
 	gpuIndex := 0
 	events := make([]common.MapStr, gpuCount, 2*gpuCount)
 
-	for {
+	for row := 0; ; row++ {
 		line, err := reader.ReadString('\n')
 
 		if err == io.EOF {
 			break
 		}
-		// Ignore header
-		if strings.Contains(line, "utilization") || strings.Contains(line, "gpu_name") || strings.Contains(line, "gpu_uuid") {
-			continue
-		}
 		if len(line) == 0 {
 			return nil, errors.New("Unable to fetch any events from nvidia-smi: Error " + err.Error())
+		}
+
+		// Both nvidia-smi --format=csv and localnvidiasmi print the column names first.
+		if row == 0 {
+			continue
 		}
 
 		// Remove units put by nvidia-smi
